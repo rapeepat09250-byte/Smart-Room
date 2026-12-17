@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0d0521" />
+  <title>Smart Room — ควบคุมห้องอัจฉริยะของคุณ</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div class="ambient-backdrop" aria-hidden="true"></div>
+
+  <div class="phone-stage">
+    <div id="appShell" class="app-shell">
+      <!-- Top neon plasma waves -->
+      <div class="plasma-top" aria-hidden="true"></div>
+      <div class="plasma-bottom" aria-hidden="true"></div>
+
+      <!-- Simulated Mobile Status Bar (togglable in settings) -->
+      <header id="statusBar" class="status-bar">
+        <span id="statusTime" class="status-time">09:41</span>
+        <div class="status-icons">
+          <span class="signal-bars" aria-hidden="true">
+            <i></i><i></i><i></i><i></i>
+          </span>
+          <svg class="status-wifi" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+            <path d="M5 12.55a11 11 0 0 1 14.08 0" />
+            <path d="M8.53 16.11a6 6 0 0 1 6.95 0" />
+            <circle cx="12" cy="19.5" r="1" fill="currentColor" />
+          </svg>
+          <div class="battery-pill">
+            <span>100</span>
+          </div>
+        </div>
+      </header>
+
+      <!-- Active View Container -->
+      <main id="mainContent" class="main-content" role="main"></main>
+
+      <!-- Bottom Navigation Bar -->
+      <nav id="bottomNav" class="bottom-nav" aria-label="เมนูหลัก">
+        <button class="nav-item active" data-tab="home" type="button">
+          <span class="nav-icon" id="navIconHome"></span>
+          <span class="nav-label">หน้าหลัก</span>
+        </button>
+        <button class="nav-item" data-tab="stats" type="button">
+          <span class="nav-icon" id="navIconStats"></span>
+          <span class="nav-label">สถิติ</span>
+        </button>
+        <button class="nav-item" data-tab="schedule" type="button">
+          <span class="nav-icon" id="navIconSchedule"></span>
+          <span class="nav-label">ตั้งเวลา</span>
+        </button>
+        <button class="nav-item" data-tab="more" type="button">
+          <span class="nav-icon" id="navIconMore"></span>
+          <span class="nav-label">เพิ่มเติม</span>
+        </button>
+      </nav>
+
+      <!-- Home Indicator -->
+      <div class="home-indicator" aria-hidden="true"></div>
+
+      <!-- Toast Notifications Stack -->
+      <div id="toastStack" class="toast-stack" aria-live="polite"></div>
+
+      <!-- Modal / Bottom Sheet Overlay -->
+      <div id="modalOverlay" class="modal-overlay hidden" role="dialog" aria-modal="true">
+        <div id="modalSheet" class="modal-sheet"></div>
+      </div>
+
+      <!-- Logged-out / Lock Screen Overlay -->
+      <div id="authOverlay" class="auth-overlay hidden"></div>
+    </div>
+  </div>
+
+  <script src="js/icons.js" defer></script>
+  <script src="js/state.js" defer></script>
+  <script src="js/charts.js" defer></script>
+  <script src="js/views.js" defer></script>
+  <script src="js/modals.js" defer></script>
+  <script src="js/app.js" defer></script>
+</body>
+</html>
