@@ -78,7 +78,7 @@
         </header>
 
         <section class="hero-banner ${lightsOn ? '' : 'lights-off'}">
-          <img class="hero-bg-img" src="assets/room-hero.jpg" alt="Smart Room" onerror="this.style.display='none'" />
+          <img class="hero-bg-img" src="room-hero.jpg" alt="Smart Room" onerror="this.style.display='none'" />
           <div class="hero-overlay">
             <div class="hero-greeting">สวัสดีครับ</div>
             <div class="hero-username">${escapeHtml(state.profile.name)}</div>

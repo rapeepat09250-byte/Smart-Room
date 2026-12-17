@@ -197,7 +197,7 @@
         const nowStr = SmartRoom.formatThaiTime(new Date());
         this.open(dev.name, `
           <div class="cctv-viewport ${dev.nightVision ? 'night-vision' : ''}" id="mCctvView">
-            <img src="assets/room-hero.jpg" alt="CCTV Feed" />
+            <img src="room-hero.jpg" alt="CCTV Feed" />
             <div class="cctv-scanlines"></div>
             <div class="cctv-hud">
               <div style="display:flex; justify-content:space-between; align-items:center;">
