@@ -43,10 +43,11 @@
         humidity: 67,
         pm25: 18.4,
         pm10: 26.8,
-        pmSource: 'sim', // 'sim' | 'live'
-        pmLocation: 'กรุงเทพมหานคร',
-        pmLat: 13.7563,
-        pmLon: 100.5018,
+        usAqi: null,
+        pmSource: 'live', // 'sim' | 'live'
+        pmLocation: 'ขอนแก่น (อ.เมือง)',
+        pmLat: 16.4322,
+        pmLon: 102.8236,
         pmAutoPurify: true,
         lastUpdated: formatThaiTime(new Date()),
         autoSimulate: true,
@@ -280,6 +281,12 @@
       if (Array.isArray(merged.devices) && !merged.devices.some((d) => d.id === 'purifier')) {
         merged.devices.push(defaults.devices.find((d) => d.id === 'purifier'));
       }
+      if (merged.sensors.pmSource === 'sim' && merged.sensors.pmLocation === 'กรุงเทพมหานคร') {
+        merged.sensors.pmSource = 'live';
+        merged.sensors.pmLocation = 'ขอนแก่น (อ.เมือง)';
+        merged.sensors.pmLat = 16.4322;
+        merged.sensors.pmLon = 102.8236;
+      }
       return merged;
     } catch (e) {
       return createDefaultState();
@@ -435,9 +442,8 @@
         s.pm25 = Number(Math.max(3, Math.min(180, s.pm25 + delta + noise)).toFixed(1));
         s.pm10 = Number(Math.max(s.pm25 + 4, s.pm25 * 1.42 + (Math.random() - 0.5) * 1.8).toFixed(1));
       } else {
-        // Subtle live sensor micro-fluctuation between API syncs
-        const micro = (Math.random() - 0.5) * 0.4;
-        s.pm25 = Number(Math.max(2, Math.min(250, s.pm25 + micro)).toFixed(1));
+        // Live API mode: keep exact API value while recording live heartbeat point
+        s.pm25 = Number(s.pm25.toFixed(1));
       }
 
       const now = new Date();
@@ -455,7 +461,7 @@
       const s = this.state.sensors;
       const targetLat = lat != null ? lat : s.pmLat;
       const targetLon = lon != null ? lon : s.pmLon;
-      const url = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${encodeURIComponent(targetLat)}&longitude=${encodeURIComponent(targetLon)}&current=pm2_5,pm10`;
+      const url = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${encodeURIComponent(targetLat)}&longitude=${encodeURIComponent(targetLon)}&current=pm2_5,pm10,us_aqi&hourly=pm2_5&past_hours=6&forecast_hours=1&timezone=Asia%2FBangkok`;
       try {
         const res = await fetch(url);
         if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -468,7 +474,22 @@
         if (locName) s.pmLocation = locName;
         s.pm25 = Number(cur.pm2_5.toFixed(1));
         s.pm10 = typeof cur.pm10 === 'number' ? Number(cur.pm10.toFixed(1)) : Number((s.pm25 * 1.4).toFixed(1));
+        s.usAqi = typeof cur.us_aqi === 'number' ? Math.round(cur.us_aqi) : null;
         s.lastUpdated = formatThaiTime(new Date());
+
+        if (data.hourly && Array.isArray(data.hourly.time) && Array.isArray(data.hourly.pm2_5)) {
+          const hourlyPts = [];
+          for (let i = 0; i < data.hourly.time.length; i++) {
+            const v = data.hourly.pm2_5[i];
+            if (typeof v === 'number') {
+              const tPart = String(data.hourly.time[i]).slice(11, 16);
+              hourlyPts.push({ time: tPart, pm25: Number(v.toFixed(1)) });
+            }
+          }
+          if (hourlyPts.length) {
+            this.state.pmLiveSeries = hourlyPts.slice(-14);
+          }
+        }
 
         const now = new Date();
         const stamp = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
@@ -477,7 +498,7 @@
 
         this.evaluateAlerts();
         this.notify();
-        return { ok: true, pm25: s.pm25, pm10: s.pm10 };
+        return { ok: true, pm25: s.pm25, pm10: s.pm10, usAqi: s.usAqi };
       } catch (err) {
         return { ok: false, error: err.message };
       }

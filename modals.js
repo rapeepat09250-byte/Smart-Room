@@ -461,9 +461,13 @@
       const pmStat = SmartRoom.getPmStatus(s.pm25);
       const pct = Math.min(98, Math.max(2, (s.pm25 / 100) * 100));
       const cities = [
+        { name: 'ขอนแก่น (อ.เมือง)', lat: 16.4322, lon: 102.8236 },
+        { name: 'ม.ขอนแก่น (KKU)', lat: 16.4720, lon: 102.8257 },
+        { name: 'อ.บ้านไผ่ (ขอนแก่น)', lat: 16.0598, lon: 102.7289 },
+        { name: 'อ.ชุมแพ (ขอนแก่น)', lat: 16.5444, lon: 102.0992 },
+        { name: 'อ.น้ำพอง (ขอนแก่น)', lat: 16.6524, lon: 102.8529 },
         { name: 'กรุงเทพมหานคร', lat: 13.7563, lon: 100.5018 },
         { name: 'เชียงใหม่', lat: 18.7883, lon: 98.9853 },
-        { name: 'ขอนแก่น', lat: 16.4322, lon: 102.8236 },
         { name: 'ชลบุรี', lat: 13.3611, lon: 100.9847 },
         { name: 'ภูเก็ต', lat: 7.8804, lon: 98.3923 },
         { name: 'นครราชสีมา', lat: 14.9799, lon: 102.0978 }
@@ -481,9 +485,10 @@
             <span class="ac-temp-big" id="mPm25Big" style="font-size:40px;">${s.pm25.toFixed(1)}</span>
             <span style="font-size:14px; color:#bae6fd; font-weight:600;">µg/m³</span>
           </div>
-          <div style="display:flex; align-items:center; gap:8px; margin-top:4px;">
+          <div style="display:flex; align-items:center; gap:8px; margin-top:4px; flex-wrap:wrap; justify-content:center;">
             <span id="mPmBadge" class="status-badge ${pmStat.cls}" style="margin-top:0;"><span class="status-dot"></span>${pmStat.label}</span>
             <span style="font-size:11.5px; color:var(--text-secondary);">PM10: <strong id="mPm10Val">${s.pm10.toFixed(1)}</strong> µg/m³</span>
+            ${s.usAqi != null ? `<span style="font-size:11.5px; color:#c084fc;">AQI: <strong>${s.usAqi}</strong></span>` : ''}
           </div>
           <div class="aqi-bar-track">
             <div class="aqi-bar-marker" id="mPmMarker" style="left:${pct.toFixed(1)}%;"></div>

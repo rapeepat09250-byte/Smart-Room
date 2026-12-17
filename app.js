@@ -177,7 +177,15 @@
         target.classList.add('spinning');
         setTimeout(() => target.classList.remove('spinning'), 600);
         Store.refreshSensors(true);
-        showToast('อัปเดตข้อมูลแล้ว', `อุณหภูมิ ${Store.state.sensors.temp.toFixed(1)}°C • ความชื้น ${Math.round(Store.state.sensors.humidity)}%`);
+        if (Store.state.sensors.pmSource === 'live') {
+          Store.fetchLivePm().then((res) => {
+            if (res.ok) {
+              showToast('อัปเดตข้อมูลแล้ว', `${Store.state.sensors.pmLocation} • PM2.5 ${res.pm25} µg/m³`);
+            }
+          });
+        } else {
+          showToast('อัปเดตข้อมูลแล้ว', `อุณหภูมิ ${Store.state.sensors.temp.toFixed(1)}°C • ความชื้น ${Math.round(Store.state.sensors.humidity)}%`);
+        }
         return;
       }
 
@@ -340,5 +348,8 @@
     Store.subscribe(() => render());
     render();
     startBackgroundLoops();
+    if (Store.state.sensors.pmSource === 'live') {
+      Store.fetchLivePm();
+    }
   });
 })(window);
