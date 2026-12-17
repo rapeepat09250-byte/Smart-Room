@@ -163,6 +163,7 @@
       if (action === 'open-modes') return Modals.openModes();
       if (action === 'open-all-devices') return Modals.openAllDevices();
       if (action === 'open-sensor-sim') return Modals.openSensorSimulator();
+      if (action === 'open-pm-monitor') return Modals.openPmMonitor();
       if (action === 'open-add-schedule') return Modals.openScheduleEditor(null);
       if (action === 'open-device-manager') return Modals.openDeviceManager();
       if (action === 'open-security') return Modals.openSecurity();
@@ -295,6 +296,21 @@
     });
   }
 
+  SmartRoom.updatePmLiveDom = function () {
+    const s = Store.state.sensors;
+    const pmStat = SmartRoom.getPmStatus(s.pm25);
+    const valEl = document.getElementById('homePm25Val');
+    const pm10El = document.getElementById('homePm10Val');
+    const badgeEl = document.getElementById('homePmBadge');
+    if (valEl) valEl.textContent = s.pm25.toFixed(1);
+    if (pm10El) pm10El.textContent = s.pm10.toFixed(1);
+    if (badgeEl) {
+      badgeEl.className = `status-badge ${pmStat.cls}`;
+      badgeEl.innerHTML = `<span class="status-dot"></span>${pmStat.label}`;
+    }
+    Modals.updatePmModalLive();
+  };
+
   function startBackgroundLoops() {
     setInterval(() => {
       updateStatusBar();
@@ -306,6 +322,16 @@
         Store.refreshSensors(false);
       }
     }, 15000);
+
+    setInterval(() => {
+      Store.tickRealtimePm();
+    }, 3000);
+
+    setInterval(() => {
+      if (Store.state.sensors.pmSource === 'live') {
+        Store.fetchLivePm();
+      }
+    }, 60000);
   }
 
   document.addEventListener('DOMContentLoaded', () => {

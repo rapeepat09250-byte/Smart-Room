@@ -132,4 +132,50 @@
       hit.addEventListener('mouseleave', () => tip && tip.classList.remove('visible'));
     });
   };
+
+  SmartRoom.renderPmSparkline = function (containerEl, points) {
+    if (!containerEl || !points || !points.length) return;
+    const W = 320;
+    const H = 92;
+    const padL = 30;
+    const padR = 10;
+    const padT = 10;
+    const padB = 18;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+    const maxVal = Math.max(50, ...points.map((p) => p.pm25 + 8));
+    const minVal = 0;
+
+    const coords = points.map((p, i) => ({
+      x: points.length === 1 ? padL + plotW / 2 : padL + (i / (points.length - 1)) * plotW,
+      y: padT + plotH - ((p.pm25 - minVal) / (maxVal - minVal)) * plotH,
+      raw: p
+    }));
+
+    const linePath = catmullRomPath(coords);
+    const last = coords[coords.length - 1];
+    const uid = 'pm_' + Math.random().toString(36).slice(2, 7);
+
+    containerEl.innerHTML = `
+      <svg viewBox="0 0 ${W} ${H}" width="100%" height="100%" preserveAspectRatio="none">
+        <defs>
+          <linearGradient id="pmGrad_${uid}" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#22d3ee" stop-opacity="0.35" />
+            <stop offset="100%" stop-color="#22d3ee" stop-opacity="0" />
+          </linearGradient>
+        </defs>
+        <line x1="${padL}" y1="${padT}" x2="${W - padR}" y2="${padT}" stroke="rgba(192,132,252,0.14)" stroke-width="1" />
+        <line x1="${padL}" y1="${padT + plotH / 2}" x2="${W - padR}" y2="${padT + plotH / 2}" stroke="rgba(192,132,252,0.14)" stroke-width="1" />
+        <line x1="${padL}" y1="${padT + plotH}" x2="${W - padR}" y2="${padT + plotH}" stroke="rgba(192,132,252,0.14)" stroke-width="1" />
+        <text x="${padL - 4}" y="${padT + 4}" text-anchor="end" fill="#9b8ec7" font-size="9">${Math.round(maxVal)}</text>
+        <text x="${padL - 4}" y="${padT + plotH / 2 + 3}" text-anchor="end" fill="#9b8ec7" font-size="9">${Math.round(maxVal / 2)}</text>
+        <text x="${padL - 4}" y="${padT + plotH + 3}" text-anchor="end" fill="#9b8ec7" font-size="9">0</text>
+        <path d="${linePath} L ${last.x.toFixed(1)} ${padT + plotH} L ${coords[0].x.toFixed(1)} ${padT + plotH} Z" fill="url(#pmGrad_${uid})" />
+        <path d="${linePath}" fill="none" stroke="#22d3ee" stroke-width="2.3" stroke-linecap="round" />
+        <circle cx="${last.x.toFixed(1)}" cy="${last.y.toFixed(1)}" r="4" fill="#67e8f9" stroke="#0e0524" stroke-width="1.5" />
+        <text x="${coords[0].x.toFixed(1)}" y="${H - 3}" text-anchor="start" fill="#9b8ec7" font-size="8.5">${coords[0].raw.time}</text>
+        <text x="${last.x.toFixed(1)}" y="${H - 3}" text-anchor="end" fill="#67e8f9" font-size="8.5">${last.raw.time}</text>
+      </svg>
+    `;
+  };
 })(window);

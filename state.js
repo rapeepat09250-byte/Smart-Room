@@ -41,10 +41,23 @@
       sensors: {
         temp: 28.5,
         humidity: 67,
+        pm25: 18.4,
+        pm10: 26.8,
+        pmSource: 'sim', // 'sim' | 'live'
+        pmLocation: 'กรุงเทพมหานคร',
+        pmLat: 13.7563,
+        pmLon: 100.5018,
+        pmAutoPurify: true,
         lastUpdated: formatThaiTime(new Date()),
         autoSimulate: true,
         unit: 'C'
       },
+      pmLiveSeries: [
+        { time: '09:38', pm25: 19.8 },
+        { time: '09:39', pm25: 19.2 },
+        { time: '09:40', pm25: 18.9 },
+        { time: '09:41', pm25: 18.4 }
+      ],
       devices: [
         {
           id: 'light',
@@ -94,6 +107,15 @@
           locked: true,
           online: true,
           autoLock: true,
+          pinned: true
+        },
+        {
+          id: 'purifier',
+          name: 'เครื่องฟอกอากาศ',
+          type: 'purifier',
+          on: true,
+          mode: 'Auto',
+          online: true,
           pinned: true
         }
       ],
@@ -153,6 +175,12 @@
           },
           deviceFault: {
             enabled: true,
+            timing: 'แจ้งเตือนทันที',
+            lastFiredAt: 0
+          },
+          highPm25: {
+            enabled: true,
+            threshold: 38,
             timing: 'แจ้งเตือนทันที',
             lastFiredAt: 0
           }
@@ -236,7 +264,7 @@
       if (!raw) return createDefaultState();
       const parsed = JSON.parse(raw);
       const defaults = createDefaultState();
-      return Object.assign({}, defaults, parsed, {
+      const merged = Object.assign({}, defaults, parsed, {
         profile: Object.assign({}, defaults.profile, parsed.profile || {}),
         sensors: Object.assign({}, defaults.sensors, parsed.sensors || {}),
         notifications: Object.assign({}, defaults.notifications, parsed.notifications || {}, {
@@ -246,6 +274,13 @@
         settings: Object.assign({}, defaults.settings, parsed.settings || {}),
         historySeries: Object.assign({}, defaults.historySeries, parsed.historySeries || {})
       });
+      if (!Array.isArray(merged.pmLiveSeries) || !merged.pmLiveSeries.length) {
+        merged.pmLiveSeries = defaults.pmLiveSeries;
+      }
+      if (Array.isArray(merged.devices) && !merged.devices.some((d) => d.id === 'purifier')) {
+        merged.devices.push(defaults.devices.find((d) => d.id === 'purifier'));
+      }
+      return merged;
     } catch (e) {
       return createDefaultState();
     }
@@ -371,6 +406,81 @@
           this.pushNotification('danger', 'แจ้งเตือนอุปกรณ์ขัดข้อง', `${faultDevice.name} ไม่ตอบสนอง กรุณาตรวจสอบการเชื่อมต่อ`);
         }
       }
+
+      if (n.rules.highPm25 && n.rules.highPm25.enabled && s.pm25 >= n.rules.highPm25.threshold) {
+        if (s.pmAutoPurify) {
+          const pur = this.getDevice('purifier');
+          if (pur && !pur.on && pur.online) {
+            pur.on = true;
+            pur.mode = 'Turbo';
+          }
+        }
+        if (now - (n.rules.highPm25.lastFiredAt || 0) > 25000) {
+          n.rules.highPm25.lastFiredAt = now;
+          this.pushNotification('danger', 'แจ้งเตือนฝุ่น PM2.5 สูงเกินไป', `ค่าฝุ่น PM2.5 ปัจจุบัน ${s.pm25.toFixed(1)} µg/m³ (≥ ${n.rules.highPm25.threshold} µg/m³)`);
+        }
+      }
+    },
+
+    tickRealtimePm() {
+      const s = this.state.sensors;
+      if (s.pmSource === 'sim') {
+        const pur = this.getDevice('purifier');
+        let target = 27.5;
+        if (pur && pur.on && pur.online) {
+          target = pur.mode === 'Turbo' ? 9.5 : pur.mode === 'Sleep' ? 15.0 : 12.5;
+        }
+        const delta = (target - s.pm25) * 0.14;
+        const noise = (Math.random() - 0.5) * 1.1;
+        s.pm25 = Number(Math.max(3, Math.min(180, s.pm25 + delta + noise)).toFixed(1));
+        s.pm10 = Number(Math.max(s.pm25 + 4, s.pm25 * 1.42 + (Math.random() - 0.5) * 1.8).toFixed(1));
+      } else {
+        // Subtle live sensor micro-fluctuation between API syncs
+        const micro = (Math.random() - 0.5) * 0.4;
+        s.pm25 = Number(Math.max(2, Math.min(250, s.pm25 + micro)).toFixed(1));
+      }
+
+      const now = new Date();
+      const stamp = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
+      this.state.pmLiveSeries.push({ time: stamp, pm25: s.pm25 });
+      if (this.state.pmLiveSeries.length > 18) {
+        this.state.pmLiveSeries.shift();
+      }
+      this.evaluateAlerts();
+      this.save();
+      if (SmartRoom.updatePmLiveDom) SmartRoom.updatePmLiveDom();
+    },
+
+    async fetchLivePm(lat, lon, locName) {
+      const s = this.state.sensors;
+      const targetLat = lat != null ? lat : s.pmLat;
+      const targetLon = lon != null ? lon : s.pmLon;
+      const url = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${encodeURIComponent(targetLat)}&longitude=${encodeURIComponent(targetLon)}&current=pm2_5,pm10`;
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        const cur = data && data.current;
+        if (!cur || typeof cur.pm2_5 !== 'number') throw new Error('Invalid payload');
+        s.pmSource = 'live';
+        s.pmLat = targetLat;
+        s.pmLon = targetLon;
+        if (locName) s.pmLocation = locName;
+        s.pm25 = Number(cur.pm2_5.toFixed(1));
+        s.pm10 = typeof cur.pm10 === 'number' ? Number(cur.pm10.toFixed(1)) : Number((s.pm25 * 1.4).toFixed(1));
+        s.lastUpdated = formatThaiTime(new Date());
+
+        const now = new Date();
+        const stamp = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
+        this.state.pmLiveSeries.push({ time: stamp, pm25: s.pm25 });
+        if (this.state.pmLiveSeries.length > 18) this.state.pmLiveSeries.shift();
+
+        this.evaluateAlerts();
+        this.notify();
+        return { ok: true, pm25: s.pm25, pm10: s.pm10 };
+      } catch (err) {
+        return { ok: false, error: err.message };
+      }
     },
 
     applyMode(modeId) {
@@ -439,7 +549,8 @@
       }
 
       this.evaluateAlerts();
-      this.notify();
+      this.save();
+      if (SmartRoom.updatePmLiveDom) SmartRoom.updatePmLiveDom();
     },
 
     runScheduleItem(sch, isManualTest) {

@@ -23,12 +23,22 @@
     return { label: 'ความชื้นเหมาะสม', cls: '' };
   }
 
+  function getPmStatus(pm25) {
+    if (pm25 <= 15) return { label: 'อากาศดีมาก', cls: '' };
+    if (pm25 <= 25) return { label: 'ปกติ', cls: '' };
+    if (pm25 <= 37.5) return { label: 'ปานกลาง', cls: 'warn' };
+    return { label: 'ฝุ่นสูงเกินเกณฑ์', cls: 'danger' };
+  }
+
+  SmartRoom.getPmStatus = getPmStatus;
+
   function deviceIconName(dev) {
     if (dev.type === 'light') return dev.on ? 'lightbulb' : 'lightbulbOff';
     if (dev.type === 'ac') return 'ac';
     if (dev.type === 'fan') return 'fan';
     if (dev.type === 'cctv') return 'cctv';
     if (dev.type === 'lock') return 'lock';
+    if (dev.type === 'purifier') return 'purifier';
     return 'genericPlug';
   }
 
@@ -42,6 +52,7 @@
     if (dev.type === 'fan') return { text: dev.on ? `เปิด • ระดับ ${dev.speed}` : 'ปิดอยู่', cls: dev.on ? 'on' : '' };
     if (dev.type === 'cctv') return { text: dev.on ? 'ออนไลน์' : 'ปิดกล้อง', cls: dev.on ? 'on' : '' };
     if (dev.type === 'lock') return { text: dev.locked ? 'ล็อกอยู่' : 'ปลดล็อกอยู่', cls: dev.locked ? 'on' : 'fault' };
+    if (dev.type === 'purifier') return { text: dev.on ? `เปิด • ${dev.mode}` : 'ปิดอยู่', cls: dev.on ? 'on' : '' };
     return { text: dev.on ? 'เปิดอยู่' : 'ปิดอยู่', cls: dev.on ? 'on' : '' };
   }
 
@@ -53,8 +64,9 @@
       const activeModeObj = state.modes.find((m) => m.id === state.activeMode);
       const tStat = getTempStatus(state.sensors.temp, state.notifications.rules.highTemp.threshold);
       const hStat = getHumStatus(state.sensors.humidity, state.notifications.rules.lowHumidity.threshold);
+      const pmStat = getPmStatus(state.sensors.pm25);
       const unread = state.notifications.unreadCount > 0;
-      const homeDevices = state.devices.filter((d) => d.pinned !== false).slice(0, 5);
+      const homeDevices = state.devices.filter((d) => d.pinned !== false).slice(0, 6);
       const chartKey = ui.homeChartRange || '1h';
 
       return `
@@ -106,6 +118,29 @@
               </div>
             </div>
           </div>
+
+          <div class="pm-live-bar" data-action="open-pm-monitor" title="แตะเพื่อเปิดจอวัดฝุ่น PM2.5 แบบเรียลไทม์">
+            <div class="pm-live-left">
+              <div class="sensor-icon-wrap" style="width:32px; height:32px;">${SmartRoom.icon('pmSensor')}</div>
+              <div>
+                <div class="pm-live-title-row">
+                  <span>ตัวจับฝุ่น PM2.5</span>
+                  <span class="live-pill"><span class="live-pulse-dot"></span>REAL-TIME</span>
+                </div>
+                <div class="pm-live-sub">
+                  ${state.sensors.pmSource === 'live' ? `Live: ${escapeHtml(state.sensors.pmLocation)}` : 'เซนเซอร์ในห้อง'} • PM10: <span id="homePm10Val">${state.sensors.pm10.toFixed(1)}</span>
+                </div>
+              </div>
+            </div>
+            <div class="pm-live-right">
+              <div class="pm-value-block">
+                <div class="pm-value-num"><span id="homePm25Val">${state.sensors.pm25.toFixed(1)}</span> <span class="pm-value-unit">µg/m³</span></div>
+                <span id="homePmBadge" class="status-badge ${pmStat.cls}" style="margin-top:3px; padding:2px 8px; font-size:10px;"><span class="status-dot"></span>${pmStat.label}</span>
+              </div>
+              <span class="chevron-icon">${SmartRoom.icon('chevronRight')}</span>
+            </div>
+          </div>
+
           <div class="sensor-footer">
             <button class="refresh-btn" data-action="refresh-sensors" type="button">
               ${SmartRoom.icon('refresh')}
@@ -123,7 +158,7 @@
           ${homeDevices
             .map((dev) => {
               const sub = deviceSubtitle(dev, unit);
-              const isToggleCard = dev.type === 'light' || dev.type === 'fan' || dev.type === 'plug';
+              const isToggleCard = dev.type === 'light' || dev.type === 'fan' || dev.type === 'purifier' || dev.type === 'plug';
               return `
                 <div class="device-card ${!dev.online ? 'is-fault' : ''}" data-action="device-card" data-id="${dev.id}">
                   <div class="device-left">
@@ -143,7 +178,7 @@
             })
             .join('')}
 
-          <div class="device-card highlight-mode" data-action="open-modes">
+          <div class="device-card highlight-mode full-span" data-action="open-modes">
             <div class="device-left">
               <div class="device-icon">${SmartRoom.icon('modeGrid')}</div>
               <div class="device-info">
@@ -302,6 +337,16 @@
               </div>
               <button class="toggle-switch ${state.notifications.rules.deviceFault.enabled ? 'on' : ''}" data-action="toggle-alert-rule" data-rule="deviceFault" type="button"></button>
             </div>
+            <div class="list-item-row">
+              <div class="row-left">
+                <div class="row-icon">${SmartRoom.icon('pmSensor')}</div>
+                <div class="row-text">
+                  <div class="row-title">แจ้งเตือนฝุ่น PM2.5 สูงเกินไป</div>
+                  <div class="row-sub">เมื่อค่าฝุ่น ≥ ${state.notifications.rules.highPm25 ? state.notifications.rules.highPm25.threshold : 38} µg/m³</div>
+                </div>
+              </div>
+              <button class="toggle-switch ${state.notifications.rules.highPm25 && state.notifications.rules.highPm25.enabled ? 'on' : ''}" data-action="toggle-alert-rule" data-rule="highPm25" type="button"></button>
+            </div>
           </div>
         </section>
       `;
@@ -437,6 +482,20 @@
             <div class="alert-rule-controls">
               <button class="toggle-switch ${rules.deviceFault.enabled ? 'on' : ''}" data-action="toggle-alert-rule" data-rule="deviceFault" type="button"></button>
               ${timingSelect('deviceFault', rules.deviceFault.timing)}
+            </div>
+          </div>
+
+          <div class="alert-rule-card">
+            <div class="row-left clickable" data-action="edit-threshold" data-rule="highPm25" style="cursor:pointer;">
+              <div class="row-icon">${SmartRoom.icon('pmSensor')}</div>
+              <div class="row-text">
+                <div class="row-title">แจ้งเตือนฝุ่น PM2.5 สูงเกินไป</div>
+                <div class="row-sub">เมื่อ PM2.5 ≥ ${rules.highPm25 ? rules.highPm25.threshold : 38} µg/m³ (แตะเพื่อแก้)</div>
+              </div>
+            </div>
+            <div class="alert-rule-controls">
+              <button class="toggle-switch ${rules.highPm25 && rules.highPm25.enabled ? 'on' : ''}" data-action="toggle-alert-rule" data-rule="highPm25" type="button"></button>
+              ${timingSelect('highPm25', rules.highPm25 ? rules.highPm25.timing : 'แจ้งเตือนทันที')}
             </div>
           </div>
         </section>

@@ -263,6 +263,22 @@
         <circle cx="16" cy="20" r="2" fill="#e9d5ff" />
         <circle cx="24" cy="20" r="2" fill="#e9d5ff" />
       </svg>
+    `,
+    pmSensor: `
+      <svg viewBox="0 0 40 40" width="32" height="32" fill="none">
+        <path d="M10 24a6 6 0 0 1 1.4-11.8A7.5 7.5 0 0 1 26 11a5.5 5.5 0 0 1 4 9.5" stroke="#22d3ee" stroke-width="2.3" stroke-linecap="round" fill="rgba(34,211,238,0.16)" />
+        <circle cx="15" cy="28" r="1.8" fill="#67e8f9" />
+        <circle cx="21" cy="25" r="2.2" fill="#a855f7" />
+        <circle cx="26" cy="29" r="1.6" fill="#38bdf8" />
+        <circle cx="30" cy="24" r="1.3" fill="#c084fc" />
+      </svg>
+    `,
+    purifier: `
+      <svg viewBox="0 0 40 40" width="32" height="32" fill="none">
+        <rect x="11" y="7" width="18" height="26" rx="5" fill="rgba(56,189,248,0.2)" stroke="#38bdf8" stroke-width="2" />
+        <circle cx="20" cy="17" r="4.5" stroke="#bae6fd" stroke-width="1.8" fill="rgba(14,165,233,0.35)" />
+        <path d="M15 26h10M15 29h10" stroke="#7dd3fc" stroke-width="1.8" stroke-linecap="round" />
+      </svg>
     `
   };
 

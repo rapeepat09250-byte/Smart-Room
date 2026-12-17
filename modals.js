@@ -302,6 +302,48 @@
         return;
       }
 
+      if (dev.type === 'purifier') {
+        this.open(dev.name, `
+          <div class="glass-card">
+            <div class="card-head-row">
+              <span class="row-title">สถานะเครื่องฟอกอากาศ</span>
+              <button id="mPurToggle" class="toggle-switch ${dev.on ? 'on' : ''}" type="button"></button>
+            </div>
+            <div class="field-group" style="margin-bottom:0;">
+              <label class="field-label">โหมดการฟอกอากาศ</label>
+              <div class="chip-grid" id="mPurModes">
+                ${['Auto', 'Sleep', 'Turbo']
+                  .map((m) => `<button class="choice-chip ${dev.mode === m ? 'active' : ''}" data-pmode="${m}" type="button">${m}</button>`)
+                  .join('')}
+              </div>
+            </div>
+          </div>
+          <div class="btn-row">
+            <button class="btn-secondary" id="mPurGoPm" type="button">ดูค่าฝุ่น PM2.5</button>
+            <button class="btn-primary" data-action="close-modal" type="button">ตกลง</button>
+          </div>
+        `, (sheet) => {
+          sheet.querySelector('#mPurToggle').onclick = () => {
+            dev.on = !dev.on;
+            Store.playTone(dev.on ? 'on' : 'off');
+            Store.sendWebhook('purifier_toggle', dev);
+            Store.notify();
+            this.openDeviceControl(devId);
+          };
+          sheet.querySelectorAll('#mPurModes .choice-chip').forEach((btn) => {
+            btn.onclick = () => {
+              dev.mode = btn.dataset.pmode;
+              dev.on = true;
+              Store.playTone('on');
+              Store.notify();
+              this.openDeviceControl(devId);
+            };
+          });
+          sheet.querySelector('#mPurGoPm').onclick = () => this.openPmMonitor();
+        });
+        return;
+      }
+
       // Generic custom device
       this.open(dev.name, `
         <div class="glass-card">
@@ -410,6 +452,198 @@
           };
         });
       });
+    },
+
+    openPmMonitor() {
+      const Store = SmartRoom.Store;
+      const s = Store.state.sensors;
+      const pur = Store.getDevice('purifier');
+      const pmStat = SmartRoom.getPmStatus(s.pm25);
+      const pct = Math.min(98, Math.max(2, (s.pm25 / 100) * 100));
+      const cities = [
+        { name: 'กรุงเทพมหานคร', lat: 13.7563, lon: 100.5018 },
+        { name: 'เชียงใหม่', lat: 18.7883, lon: 98.9853 },
+        { name: 'ขอนแก่น', lat: 16.4322, lon: 102.8236 },
+        { name: 'ชลบุรี', lat: 13.3611, lon: 100.9847 },
+        { name: 'ภูเก็ต', lat: 7.8804, lon: 98.3923 },
+        { name: 'นครราชสีมา', lat: 14.9799, lon: 102.0978 }
+      ];
+
+      this.open('ตัวจับฝุ่น PM2.5 แบบเรียลไทม์', `
+        <div class="ac-dial-box" style="padding:14px;">
+          <div style="display:flex; align-items:center; gap:6px;">
+            <span class="live-pill"><span class="live-pulse-dot"></span>REAL-TIME</span>
+            <span style="font-size:11.5px; color:var(--text-secondary);">
+              ${s.pmSource === 'live' ? `Live: ${esc(s.pmLocation)}` : 'เซนเซอร์ภายในห้อง'}
+            </span>
+          </div>
+          <div style="display:flex; align-items:baseline; gap:6px; margin-top:6px;">
+            <span class="ac-temp-big" id="mPm25Big" style="font-size:40px;">${s.pm25.toFixed(1)}</span>
+            <span style="font-size:14px; color:#bae6fd; font-weight:600;">µg/m³</span>
+          </div>
+          <div style="display:flex; align-items:center; gap:8px; margin-top:4px;">
+            <span id="mPmBadge" class="status-badge ${pmStat.cls}" style="margin-top:0;"><span class="status-dot"></span>${pmStat.label}</span>
+            <span style="font-size:11.5px; color:var(--text-secondary);">PM10: <strong id="mPm10Val">${s.pm10.toFixed(1)}</strong> µg/m³</span>
+          </div>
+          <div class="aqi-bar-track">
+            <div class="aqi-bar-marker" id="mPmMarker" style="left:${pct.toFixed(1)}%;"></div>
+          </div>
+          <div style="width:100%; display:flex; justify-content:space-between; font-size:9.5px; color:var(--text-muted);">
+            <span>0 ดีมาก</span><span>25 ปกติ</span><span>50 ปานกลาง</span><span>100+ อันตราย</span>
+          </div>
+          <div id="mPmChart" class="pm-chart-box"></div>
+        </div>
+
+        <div class="glass-card">
+          <div class="card-head-row">
+            <span class="row-title" style="font-size:13px;">แหล่งข้อมูลค่าฝุ่น</span>
+            <div class="seg-pills">
+              <button class="seg-pill ${s.pmSource === 'sim' ? 'active' : ''}" id="pmSrcSim" type="button">จำลองห้อง</button>
+              <button class="seg-pill ${s.pmSource === 'live' ? 'active' : ''}" id="pmSrcLive" type="button">Live API จริง</button>
+            </div>
+          </div>
+          ${
+            s.pmSource === 'live'
+              ? `
+            <div class="field-group" style="margin-bottom:8px;">
+              <label class="field-label">เลือกจังหวัด (ดึงค่าอากาศจริงจาก Open-Meteo)</label>
+              <div style="display:flex; gap:8px;">
+                <select id="pmCitySelect" class="select-input">
+                  ${cities
+                    .map((c) => `<option value="${c.lat},${c.lon},${c.name}" ${s.pmLocation === c.name ? 'selected' : ''}>${c.name}</option>`)
+                    .join('')}
+                </select>
+                <button class="pill-action-btn" id="pmRefreshLive" type="button" style="white-space:nowrap;">อัปเดต</button>
+              </div>
+            </div>
+            <button class="btn-secondary" id="pmUseGps" type="button" style="padding:8px;">📍 ใช้ตำแหน่ง GPS ปัจจุบัน</button>
+          `
+              : `
+            <div class="field-group" style="margin-bottom:0;">
+              <label class="field-label">ทดสอบจำลองระดับฝุ่น PM2.5: <strong id="mPmSliderLabel">${s.pm25.toFixed(1)} µg/m³</strong></label>
+              <input id="mPmSlider" class="range-slider" type="range" min="3" max="150" step="0.5" value="${s.pm25}" />
+            </div>
+          `
+          }
+        </div>
+
+        <div class="glass-card" style="margin-bottom:10px;">
+          <div class="card-head-row">
+            <span class="row-title" style="font-size:13px;">เครื่องฟอกอากาศ (${pur && pur.on ? 'กำลังทำงาน' : 'ปิดอยู่'})</span>
+            <button id="mPmPurifierBtn" class="toggle-switch ${pur && pur.on ? 'on' : ''}" type="button"></button>
+          </div>
+          <div class="card-head-row" style="margin-bottom:0;">
+            <span class="row-title" style="font-size:13px;">เปิดฟอกอากาศอัตโนมัติเมื่อฝุ่นเกินเกณฑ์</span>
+            <button id="mPmAutoPurify" class="toggle-switch ${s.pmAutoPurify ? 'on' : ''}" type="button"></button>
+          </div>
+        </div>
+      `, (sheet) => {
+        SmartRoom.renderPmSparkline(sheet.querySelector('#mPmChart'), Store.state.pmLiveSeries);
+
+        sheet.querySelector('#pmSrcSim').onclick = () => {
+          s.pmSource = 'sim';
+          Store.notify();
+          this.openPmMonitor();
+        };
+
+        sheet.querySelector('#pmSrcLive').onclick = async () => {
+          SmartRoom.showToast('กำลังเชื่อมต่อข้อมูลอากาศจริง...', s.pmLocation);
+          const res = await Store.fetchLivePm(s.pmLat, s.pmLon, s.pmLocation);
+          if (!res.ok) {
+            SmartRoom.showToast('เชื่อมต่อ Live API ไม่สำเร็จ', 'ใช้โหมดจำลองในห้องแทน', true);
+            s.pmSource = 'sim';
+            Store.notify();
+          } else {
+            SmartRoom.showToast('อัปเดตค่าฝุ่นจริงแล้ว', `${s.pmLocation}: ${res.pm25} µg/m³`);
+          }
+          this.openPmMonitor();
+        };
+
+        const citySel = sheet.querySelector('#pmCitySelect');
+        if (citySel) {
+          const syncCity = async () => {
+            const [lat, lon, name] = citySel.value.split(',');
+            const res = await Store.fetchLivePm(Number(lat), Number(lon), name);
+            if (res.ok) {
+              SmartRoom.showToast('อัปเดตค่าฝุ่นจริงแล้ว', `${name}: ${res.pm25} µg/m³`);
+              this.openPmMonitor();
+            } else {
+              SmartRoom.showToast('ดึงข้อมูลไม่สำเร็จ', 'กรุณาตรวจสอบอินเทอร์เน็ต', true);
+            }
+          };
+          citySel.onchange = syncCity;
+          sheet.querySelector('#pmRefreshLive').onclick = syncCity;
+        }
+
+        const gpsBtn = sheet.querySelector('#pmUseGps');
+        if (gpsBtn) {
+          gpsBtn.onclick = () => {
+            if (!navigator.geolocation) {
+              SmartRoom.showToast('ไม่รองรับ GPS', 'เบราว์เซอร์ไม่รองรับการระบุตำแหน่ง', true);
+              return;
+            }
+            navigator.geolocation.getCurrentPosition(
+              async (pos) => {
+                const res = await Store.fetchLivePm(pos.coords.latitude, pos.coords.longitude, 'ตำแหน่งปัจจุบัน');
+                if (res.ok) {
+                  SmartRoom.showToast('ดึงค่าฝุ่นตาม GPS แล้ว', `PM2.5: ${res.pm25} µg/m³`);
+                  this.openPmMonitor();
+                }
+              },
+              () => SmartRoom.showToast('ไม่สามารถเข้าถึงตำแหน่ง', 'กรุณาอนุญาตการเข้าถึงตำแหน่งในเบราว์เซอร์', true)
+            );
+          };
+        }
+
+        const slider = sheet.querySelector('#mPmSlider');
+        if (slider) {
+          slider.oninput = () => {
+            s.pm25 = Number(slider.value);
+            s.pm10 = Number((s.pm25 * 1.42).toFixed(1));
+            sheet.querySelector('#mPmSliderLabel').textContent = s.pm25.toFixed(1) + ' µg/m³';
+            Store.evaluateAlerts();
+            Store.notify();
+            this.updatePmModalLive();
+          };
+        }
+
+        sheet.querySelector('#mPmPurifierBtn').onclick = () => {
+          if (pur) {
+            pur.on = !pur.on;
+            Store.playTone(pur.on ? 'on' : 'off');
+            Store.notify();
+            this.openPmMonitor();
+          }
+        };
+
+        sheet.querySelector('#mPmAutoPurify').onclick = () => {
+          s.pmAutoPurify = !s.pmAutoPurify;
+          Store.notify();
+          this.openPmMonitor();
+        };
+      });
+    },
+
+    updatePmModalLive() {
+      const big = document.getElementById('mPm25Big');
+      if (!big) return;
+      const s = SmartRoom.Store.state.sensors;
+      const pmStat = SmartRoom.getPmStatus(s.pm25);
+      big.textContent = s.pm25.toFixed(1);
+      const pm10El = document.getElementById('mPm10Val');
+      if (pm10El) pm10El.textContent = s.pm10.toFixed(1);
+      const badge = document.getElementById('mPmBadge');
+      if (badge) {
+        badge.className = `status-badge ${pmStat.cls}`;
+        badge.innerHTML = `<span class="status-dot"></span>${pmStat.label}`;
+      }
+      const marker = document.getElementById('mPmMarker');
+      if (marker) {
+        const pct = Math.min(98, Math.max(2, (s.pm25 / 100) * 100));
+        marker.style.left = pct.toFixed(1) + '%';
+      }
+      const chartEl = document.getElementById('mPmChart');
+      if (chartEl) SmartRoom.renderPmSparkline(chartEl, SmartRoom.Store.state.pmLiveSeries);
     },
 
     openSensorSimulator() {
@@ -561,10 +795,19 @@
       const Store = SmartRoom.Store;
       const rule = Store.state.notifications.rules[ruleKey];
       const isTemp = ruleKey === 'highTemp';
-      this.open(isTemp ? 'ตั้งค่าเกณฑ์อุณหภูมิสูง' : 'ตั้งค่าเกณฑ์ความชื้นต่ำ', `
+      const isPm = ruleKey === 'highPm25';
+      const title = isTemp ? 'ตั้งค่าเกณฑ์อุณหภูมิสูง' : isPm ? 'ตั้งค่าเกณฑ์ฝุ่น PM2.5 สูง' : 'ตั้งค่าเกณฑ์ความชื้นต่ำ';
+      const label = isTemp
+        ? 'แจ้งเตือนเมื่ออุณหภูมิ ≥ (°C)'
+        : isPm
+          ? 'แจ้งเตือนเมื่อฝุ่น PM2.5 ≥ (µg/m³)'
+          : 'แจ้งเตือนเมื่อความชื้น ≤ (%)';
+      const minV = isTemp ? 25 : isPm ? 15 : 15;
+      const maxV = isTemp ? 45 : isPm ? 150 : 70;
+      this.open(title, `
         <div class="field-group">
-          <label class="field-label">${isTemp ? 'แจ้งเตือนเมื่ออุณหภูมิ ≥ (°C)' : 'แจ้งเตือนเมื่อความชื้น ≤ (%)'}</label>
-          <input id="thVal" class="text-input" type="number" min="${isTemp ? 25 : 15}" max="${isTemp ? 45 : 70}" value="${rule.threshold}" />
+          <label class="field-label">${label}</label>
+          <input id="thVal" class="text-input" type="number" min="${minV}" max="${maxV}" value="${rule.threshold}" />
         </div>
         <button class="btn-primary" id="thSave" type="button">บันทึกเกณฑ์</button>
       `, (sheet) => {
